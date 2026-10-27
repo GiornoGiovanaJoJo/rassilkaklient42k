@@ -171,6 +171,53 @@ def absolutize_images(html: str, base_url: str | None) -> str:
     return _CSS_URL_RE.sub(_css, html)
 
 
+# --- Картинки внутри письма -------------------------------------------------
+#
+# Полный адрес картинки помогает, только если почтовый сервис может по нему
+# сходить. Яндекс, Gmail и Mail.ru грузят картинки через свой прокси, а прокси
+# не ходит на голый IP с нестандартным портом (http://1.2.3.4:8002) — пока у
+# сервиса нет домена с HTTPS, получатель видит на месте картинки пустоту или
+# подпись. Поэтому собственные картинки сервиса можно вложить в само письмо и
+# сослаться на них как на ``cid:``: показывать их почтовик может, ничего не
+# скачивая.
+
+_IMG_SRC_ANY_RE = re.compile(r'(<img\b[^>]*?\ssrc\s*=\s*)(["\'])([^"\']+)\2', re.IGNORECASE)
+
+
+def local_image_sources(html: str, *, media_url: str, base_url: str | None = None) -> list[str]:
+    """Адреса собственных картинок сервиса в ``<img src>`` — по порядку, без повторов.
+
+    Своими считаются относительные ``/media/...`` и полные адреса на
+    ``base_url``. Чужие картинки (сайт компании, CDN) не трогаем: их
+    доступность от нашего сервиса не зависит.
+    """
+    if not html:
+        return []
+    prefixes = [media_url]
+    if base_url:
+        prefixes.append(base_url.rstrip("/") + media_url)
+    found: list[str] = []
+    for match in _IMG_SRC_ANY_RE.finditer(html):
+        src = match.group(3).strip()
+        if any(src.startswith(prefix) for prefix in prefixes) and src not in found:
+            found.append(src)
+    return found
+
+
+def replace_image_sources(html: str, mapping: dict[str, str]) -> str:
+    """Заменить адреса картинок в ``<img src>`` по карте «было → стало»."""
+    if not html or not mapping:
+        return html
+
+    def _swap(match: re.Match[str]) -> str:
+        src = match.group(3).strip()
+        if src not in mapping:
+            return match.group(0)
+        return f"{match.group(1)}{match.group(2)}{mapping[src]}{match.group(2)}"
+
+    return _IMG_SRC_ANY_RE.sub(_swap, html)
+
+
 def ensure_email_document(html: str) -> str:
     """Привести письмо к виду законченного документа с заполненным ``<head>``.
 

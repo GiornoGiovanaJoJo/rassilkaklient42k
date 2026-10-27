@@ -28,6 +28,7 @@ from cbmail.db.models import (
 from cbmail.domain import composer
 from cbmail.domain.composer import looks_like_html
 from cbmail.domain.emails import split_emails
+from cbmail.services.campaign_sender import embed_local_images
 from cbmail.smtp.sender import (
     OutgoingMessage,
     SmtpCredentials,
@@ -161,6 +162,7 @@ def _send_single(profile: SmtpProfile, recipients: list[str], subject: str, body
         images_base_url=settings.public_base_url or None,
     )
     from_email = resolve_from_email(credentials, profile.default_from_email)
+    composed, inline_images = embed_local_images(composed)
 
     if not settings.correspondence_enabled:
         with SmtpSession(credentials) as smtp:
@@ -169,14 +171,15 @@ def _send_single(profile: SmtpProfile, recipients: list[str], subject: str, body
                 outgoing = OutgoingMessage(
                     subject=personal.subject, text_body=personal.text_body,
                     html_body=personal.html_body, from_email=from_email,
+                    attachments=inline_images,
                 )
                 smtp.send(outgoing, addr)
         return
 
-    _send_single_with_correspondence(credentials, from_email, composed, recipients)
+    _send_single_with_correspondence(credentials, from_email, composed, recipients, inline_images)
 
 
-def _send_single_with_correspondence(credentials, from_email, composed, recipients) -> None:
+def _send_single_with_correspondence(credentials, from_email, composed, recipients, inline_images) -> None:
     """Отправка с регистрацией каждого письма в канцелярии (флаг включён)."""
     from cbmail.db.session import sync_session_scope
     from cbmail.domain.correspondence import reply_link
@@ -197,6 +200,7 @@ def _send_single_with_correspondence(credentials, from_email, composed, recipien
                 html_body=personal.html_body,
                 from_email=from_email,
                 headers=reg.headers,
+                attachments=inline_images,
             )
             try:
                 smtp.send(outgoing, addr)

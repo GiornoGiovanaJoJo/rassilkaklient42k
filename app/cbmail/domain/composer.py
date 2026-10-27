@@ -34,6 +34,8 @@ UNSUBSCRIBE_PLACEHOLDER = "{{unsubscribe_url}}"
 NAME_PLACEHOLDER = "{{name}}"
 DEFAULT_NAME = "коллеги"
 
+_UNSUBSCRIBE_RE = re.compile(r"\{\{\s*unsubscribe(?:_url)?\s*\}\}", re.IGNORECASE)
+
 
 @dataclass(frozen=True, slots=True)
 class ComposedMessage:
@@ -60,12 +62,13 @@ class ComposedMessage:
         """
         display = name.strip() if name and name.strip() else DEFAULT_NAME
 
-        base = {EMAIL_PLACEHOLDER: email, NAME_PLACEHOLDER: display}
+        base = {"email": email, "name": display}
         if unsubscribe_url is not None:
-            base[UNSUBSCRIBE_PLACEHOLDER] = unsubscribe_url
+            base["unsubscribe_url"] = unsubscribe_url
 
         html_repl = dict(base)
-        html_repl[NAME_PLACEHOLDER] = _escape_name(display)
+        html_repl["email"] = _escape_name(email)
+        html_repl["name"] = _escape_name(display)
 
         return ComposedMessage(
             subject=_apply(self.subject, base),
@@ -74,10 +77,22 @@ class ComposedMessage:
         )
 
 
+# Плейсхолдер в том виде, в каком его набирают люди: «{{ name }}», «{{Name}}»,
+# «{{EMAIL}}». Точное совпадение строки пропускало всё, кроме канонической
+# записи, и получатель видел в письме буквальное «{{ name }}».
+_PLACEHOLDER_RE = re.compile(r"\{\{\s*(email|name|unsubscribe(?:_url)?)\s*\}\}", re.IGNORECASE)
+
+
 def _apply(text: str, replacements: dict[str, str]) -> str:
-    for placeholder, value in replacements.items():
-        text = text.replace(placeholder, value)
-    return text
+    # Замена функцией, а не строкой: значение берётся как есть, без разбора
+    # «\1» и «\g<…>», которые могли бы оказаться в имени из списка получателей.
+    def substitute(match: re.Match[str]) -> str:
+        key = match.group(1).lower()
+        if key.startswith("unsubscribe"):
+            key = "unsubscribe_url"
+        return replacements.get(key, match.group(0))
+
+    return _PLACEHOLDER_RE.sub(substitute, text)
 
 
 def _escape_name(value: str) -> str:
@@ -123,7 +138,7 @@ def compose(
     if body_is_html is None:
         body_is_html = looks_like_html(body)
 
-    has_placeholder = UNSUBSCRIBE_PLACEHOLDER in body
+    has_placeholder = bool(_UNSUBSCRIBE_RE.search(body))
     want_footer = add_unsubscribe and not has_placeholder
 
     if body_is_html:
