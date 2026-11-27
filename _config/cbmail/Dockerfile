@@ -1,4 +1,7 @@
-FROM python:3.12-slim
+# Базовый образ — через зеркало Docker Hub от Google: с сервера 42k Docker Hub
+# (CDN 13.226.x) отвечает таймаутом, и деплой 27.11 дважды падал на скачивании
+# обновлённого python:3.12-slim, хотя сам код собирался.
+FROM mirror.gcr.io/library/python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
