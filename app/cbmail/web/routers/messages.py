@@ -183,7 +183,6 @@ def _send_single_with_correspondence(credentials, from_email, composed, recipien
     """Отправка с регистрацией каждого письма в канцелярии (флаг включён)."""
     from cbmail.db.session import sync_session_scope
     from cbmail.domain.correspondence import reply_link
-    from cbmail.domain.correspondence.events import EventType
     from cbmail.services import correspondence as corr_svc
 
     with sync_session_scope() as session, SmtpSession(credentials) as smtp:
@@ -205,17 +204,10 @@ def _send_single_with_correspondence(credentials, from_email, composed, recipien
             try:
                 smtp.send(outgoing, addr)
             except SmtpError as exc:
-                corr_svc.log_event(
-                    session, tracking_id=reg.correspondence.tracking_id,
-                    type=EventType.DELIVERY_FAILED, correspondence_id=reg.correspondence.id,
-                    error=str(exc),
-                )
+                corr_svc.mark_failed(session, reg, error=str(exc))
                 session.commit()
                 raise
-            corr_svc.log_event(
-                session, tracking_id=reg.correspondence.tracking_id,
-                type=EventType.SENT, correspondence_id=reg.correspondence.id, to=addr,
-            )
+            corr_svc.mark_sent(session, reg, to_email=addr)
             session.commit()
 
 

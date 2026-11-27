@@ -51,10 +51,23 @@ _DEFAULT_LICENSE_FILENAME = "license.key"
 _TRUE_VALUES = frozenset({"1", "true", "yes", "on", "да"})
 
 LICENSE_REQUIRED_ENV = "LICENSE_REQUIRED"
+CLOSED_PERIMETER_ENV = "CLOSED_PERIMETER"
 
 
 def license_enforced() -> bool:
-    """Проверять ли ключ. По умолчанию — нет (см. комментарий выше)."""
+    """Проверять ли ключ. По умолчанию — нет (см. комментарий выше).
+
+    В закрытом контуре проверка выключена принудительно, даже если
+    ``LICENSE_REQUIRED=1`` задали по невнимательности. Ключ привязан к
+    machine-id виртуальной машины Заказчика, а машина в интернет не выходит:
+    любая осечка с ключом означала бы 503 на всём сервисе внутри периметра,
+    куда мы не можем попасть без VPN и согласования.
+
+    Окружение читаем напрямую, а не через ``get_settings()``: модуль намеренно
+    не зависит от остального приложения — его вызывает ASGI-middleware.
+    """
+    if (os.environ.get(CLOSED_PERIMETER_ENV) or "").strip().lower() in _TRUE_VALUES:
+        return False
     return (os.environ.get(LICENSE_REQUIRED_ENV) or "").strip().lower() in _TRUE_VALUES
 
 # Кэшируем результат проверки, чтобы per-request middleware было дешёвым.

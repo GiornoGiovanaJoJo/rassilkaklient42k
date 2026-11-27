@@ -17,5 +17,11 @@ class EventType(str, Enum):
     DELIVERED = "delivered"              # подтверждена доставка
     REPLY_LINKED = "reply_linked"        # входящий ответ привязан к исходному
     DEADLINE_SET = "deadline_set"        # установлен срок ответа
+    DEADLINE_SOON = "deadline_soon"      # срок скоро истечёт, ответа нет
     DEADLINE_BREACHED = "deadline_breached"  # срок нарушен
     CONTACT_MATCHED = "contact_matched"  # привязка к карточке контрагента
+
+    # Уведомление по событию выше отправлено. Отдельная запись, а не флаг на
+    # письме: она и отмечает «уже сообщили» (чтобы не слать повторно каждую
+    # минуту), и остаётся в журнале ответом на вопрос «а нас предупреждали?».
+    NOTIFIED = "notified"

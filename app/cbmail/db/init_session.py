@@ -38,6 +38,7 @@ from cbmail.db.models import (
     ContactCard,
     Correspondence,
     CorrespondenceEvent,
+    DeadlineRuleRow,
     MailProject,
     Profile,
     Session,
@@ -60,6 +61,7 @@ _NEW_TABLES = (
     Correspondence,
     CorrespondenceEvent,
     ContactCard,
+    DeadlineRuleRow,
 )
 
 # Колонки, добавляемые к СУЩЕСТВУЮЩЕЙ таблице SMTP-профилей. create() их не
@@ -75,6 +77,9 @@ _LOG_COLUMN_ALTERS = (
     # Каким ящиком отправлено письмо. Нужно для суточного лимита: он на ящик, а
     # рассылка идёт с нескольких сразу, и по кампании чужую квоту не отличить.
     'ALTER TABLE mail_massmaillog ADD COLUMN IF NOT EXISTS smtp_id bigint',
+    # Номер прохода периодической рассылки (ТЗ 2.4). Умолчание 0 — записи
+    # прежних кампаний попадают в нулевой проход, как и их кампании.
+    'ALTER TABLE mail_massmaillog ADD COLUMN IF NOT EXISTS cycle integer NOT NULL DEFAULT 0',
     'CREATE INDEX IF NOT EXISTS mail_massmaillog_smtp_created_idx '
     'ON mail_massmaillog (smtp_id, created_at)',
     'CREATE INDEX IF NOT EXISTS mail_massmaillog_campaign_email_idx '
@@ -89,6 +94,32 @@ _CAMPAIGN_COLUMN_ALTERS = (
     # минуту по всей таблице.
     'CREATE INDEX IF NOT EXISTS mail_massmailcampaign_status_sched_idx '
     'ON mail_massmailcampaign (status, scheduled_time)',
+    # Периодические рассылки (ТЗ 2.4). Умолчание 'none' — уже заведённые
+    # кампании остаются разовыми, как и были.
+    "ALTER TABLE mail_massmailcampaign ADD COLUMN IF NOT EXISTS "
+    "repeat_rule varchar(10) NOT NULL DEFAULT 'none'",
+    'ALTER TABLE mail_massmailcampaign ADD COLUMN IF NOT EXISTS repeat_start_at timestamptz',
+    'ALTER TABLE mail_massmailcampaign ADD COLUMN IF NOT EXISTS repeat_until timestamptz',
+    "ALTER TABLE mail_massmailcampaign ADD COLUMN IF NOT EXISTS "
+    "repeat_cycle integer NOT NULL DEFAULT 0",
+)
+
+_CORRESPONDENCE_COLUMN_ALTERS = (
+    # Message-ID разобранного входящего письма (ТЗ 2.7): по нему повторный
+    # заход узнаёт уже учтённое письмо и не заводит ему второй номер.
+    "ALTER TABLE cbmail_correspondence ADD COLUMN IF NOT EXISTS "
+    "source_message_id varchar(320)",
+    "CREATE INDEX IF NOT EXISTS cbmail_correspondence_source_msg_idx "
+    "ON cbmail_correspondence (source_message_id)",
+)
+
+_TEMPLATE_COLUMN_ALTERS = (
+    # Уровни видимости шаблонов (ТЗ 2.5). Аддитивно: пустой owner_id значит
+    # «общий шаблон», поэтому уже заведённые шаблоны остаются видны всем.
+    "ALTER TABLE mail_messagetemplates ADD COLUMN IF NOT EXISTS "
+    "scope varchar(8) NOT NULL DEFAULT 'org'",
+    "ALTER TABLE mail_messagetemplates ADD COLUMN IF NOT EXISTS owner_id uuid "
+    "REFERENCES useraccount_profile(id) ON DELETE SET NULL",
 )
 
 _SMTP_COLUMN_ALTERS = (
@@ -143,6 +174,16 @@ def ensure_app_tables() -> None:
             for ddl in _CAMPAIGN_COLUMN_ALTERS:
                 conn.execute(text(ddl))
         logger.info("Колонка run_token на mail_massmailcampaign готова")
+
+        with engine.begin() as conn:
+            for ddl in _TEMPLATE_COLUMN_ALTERS:
+                conn.execute(text(ddl))
+        logger.info("Колонки видимости на mail_messagetemplates готовы")
+
+        with engine.begin() as conn:
+            for ddl in _CORRESPONDENCE_COLUMN_ALTERS:
+                conn.execute(text(ddl))
+        logger.info("Колонка source_message_id на cbmail_correspondence готова")
 
 
 # Прежнее имя — чтобы не ломать внешние вызовы, если где-то остались.

@@ -89,6 +89,34 @@ class TestCorrespondenceService:
         assert a.correspondence.reg_number == "ИСХ-2026-000001"
         assert b.correspondence.reg_number == "ИСХ-2026-000002"
 
+    def test_taken_number_is_retried(self, db: Session, monkeypatch) -> None:
+        """Номер, занятый соседним потоком, не роняет регистрацию.
+
+        Рассылка идёт с нескольких ящиков одновременно, каждый в своей сессии:
+        между чтением ``max(sequence)`` и вставкой другой поток успевает занять
+        то же значение. Воспроизводим это, заставив выбор номера один раз
+        вернуть уже занятый.
+        """
+        svc.register_outgoing(db, from_email="i@n.ru", to_email="a@x.ru", subject="1", now=self.NOW)
+        db.commit()
+
+        real = svc._next_sequence
+        calls: list[int] = []
+
+        def collides_once(session, direction, year):
+            calls.append(1)
+            return 1 if len(calls) == 1 else real(session, direction, year)
+
+        monkeypatch.setattr(svc, "_next_sequence", collides_once)
+        second = svc.register_outgoing(
+            db, from_email="i@n.ru", to_email="b@x.ru", subject="2", now=self.NOW
+        )
+
+        assert second.correspondence.reg_number == "ИСХ-2026-000002"
+        assert len(calls) == 2  # первая попытка столкнулась, вторая прошла
+        # Номер из заголовков должен совпадать с тем, что в итоге записан.
+        assert second.headers[reply_link.HEADER_REG_NUMBER] == "ИСХ-2026-000002"
+
     def test_contact_matched_by_email(self, db: Session) -> None:
         db.add(ContactCard(card_id="K-1", title="ООО Ромашка", email="partner@x.ru", domain="x.ru"))
         db.flush()

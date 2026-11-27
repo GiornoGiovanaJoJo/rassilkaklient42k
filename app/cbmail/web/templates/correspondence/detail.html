@@ -5,7 +5,8 @@
   'registered': 'Зарегистрировано', 'sent': 'Отправлено',
   'delivery_failed': 'Ошибка доставки', 'delivered': 'Доставлено',
   'reply_linked': 'Получен ответ', 'deadline_set': 'Установлен срок',
-  'deadline_breached': 'Срок нарушен', 'contact_matched': 'Контрагент распознан'
+  'deadline_soon': 'Срок истекает', 'deadline_breached': 'Срок нарушен',
+  'notified': 'Отправлено уведомление', 'contact_matched': 'Контрагент распознан'
 } %}
 <div class="col-12">
   <div class="card shadow-sm mb-4">
@@ -32,6 +33,33 @@
       </dl>
     </div>
   </div>
+
+  {# Переход по цепочке переписки одним действием (ТЗ 2.7) #}
+  {% if original or replies %}
+  <div class="card shadow-sm mb-4">
+    <div class="card-header"><h6 class="mb-0"><i class="bx bx-link me-2"></i>Цепочка переписки</h6></div>
+    <div class="card-body">
+      {% if original %}
+      <div class="mb-2">
+        <span class="text-body-secondary">Это ответ на наше письмо:</span>
+        <a href="/correspondence/{{ original.id }}" class="fw-medium">{{ original.reg_number }}</a>
+        <span class="text-body-secondary">— {{ original.subject or 'без темы' }}</span>
+      </div>
+      {% endif %}
+      {% if replies %}
+      <div class="text-body-secondary mb-1">Ответы на это письмо:</div>
+      <ul class="mb-0 ps-3">
+        {% for reply in replies %}
+        <li>
+          <a href="/correspondence/{{ reply.id }}" class="fw-medium">{{ reply.reg_number }}</a>
+          <span class="text-body-secondary">от {{ reply.from_email or '—' }}{% if reply.created_at %}, {{ reply.created_at.strftime('%d.%m.%Y %H:%M') }}{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
 
   <div class="card shadow-sm">
     <div class="card-header"><h6 class="mb-0"><i class="bx bx-history me-2"></i>Журнал событий</h6></div>
