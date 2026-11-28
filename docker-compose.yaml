@@ -159,7 +159,9 @@ services:
   #
   # Каталог деплоя монтируется по тому же пути, что на хосте: compose внутри
   # контейнера передаёт пути томов хостовому демону, и они должны совпадать.
-  # Секреты приложения агенту не передаются — только переменные FLEET_*.
+  # Секреты приложения агенту не передаются. Подключение (FLEET_TOKEN,
+  # FLEET_NODE_ID, FLEET_PUBKEY, FLEET_URL…) деплой кладёт в .fleet/agent.env
+  # каталога деплоя — агент читает его сам, см. app/docs/FLEET.md.
   fleet-agent:
     build:
       context: .
@@ -167,23 +169,15 @@ services:
     image: rassilka-fleet-agent:latest
     container_name: rassilka-fleet-agent
     environment:
-      FLEET_ENABLED: ${FLEET_ENABLED:-0}
-      FLEET_URL: ${FLEET_URL:-}
-      FLEET_TOKEN: ${FLEET_TOKEN:-}
-      FLEET_PUBKEY: ${FLEET_PUBKEY:-}
-      FLEET_NODE_ID: ${FLEET_NODE_ID:-}
-      FLEET_CLEAN_PATHS: ${FLEET_CLEAN_PATHS:-}
-      FLEET_REPO: ${FLEET_REPO:-}
-      FLEET_GITHUB_TOKEN: ${FLEET_GITHUB_TOKEN:-}
-      DEPLOY_PATH: ${FLEET_DEPLOY_PATH:-C:/Program Files/Git/opt/rassilka}
+      DEPLOY_PATH: ${FLEET_DEPLOY_PATH:-/opt/rassilka}
       FLEET_COMPOSE_FILE: docker-compose.yaml
       FLEET_SERVICES: "web worker scheduler"
       FLEET_HEALTH_URL: http://127.0.0.1:8002/health
       FLEET_DEPLOY_ITEMS: "app _config _static docker-compose.yaml"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${FLEET_DEPLOY_PATH:-C:/Program Files/Git/opt/rassilka}:${FLEET_DEPLOY_PATH:-C:/Program Files/Git/opt/rassilka}
-    working_dir: ${FLEET_DEPLOY_PATH:-C:/Program Files/Git/opt/rassilka}
+      - ${FLEET_DEPLOY_PATH:-/opt/rassilka}:${FLEET_DEPLOY_PATH:-/opt/rassilka}
+    working_dir: ${FLEET_DEPLOY_PATH:-/opt/rassilka}
     # Сеть хоста: агенту нужен /health сервиса на 127.0.0.1 и выход к Gravity.
     network_mode: host
     restart: unless-stopped
